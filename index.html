@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>APS Pases</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<script src="https://unpkg.com/html5-qrcode"></script>
+
+<style>
+:root {
+  --verde:#006847;
+  --verde-oscuro:#004f35;
+  --gris:#f4f4f4;
+  --borde:#d1d5db;
+  --texto:#111827;
+}
+
+* {
+  box-sizing:border-box;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  background: var(--gris);
+  color: var(--texto);
+  padding: 15px;
+  margin: 0;
+}
+
+.app {
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+header {
+  background: var(--verde);
+  color: white;
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 24px;
+}
+
+header p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  opacity: .95;
+}
+
+.panel {
+  background: white;
+  border-radius: 14px;
+  padding: 14px;
+  margin-bottom: 14px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.08);
+}
+
+.botones {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+button {
+  width: 100%;
+  padding: 12px;
+  border: none;
+  background: var(--verde);
+  color: white;
+  border-radius: 8px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--verde-oscuro);
+}
+
+button.secundario {
+  background: #374151;
+}
+
+button.peligro {
+  background: #991b1b;
+}
+
+#reader {
+  max-width: 420px;
+  margin: 14px auto 0;
+}
+
+.dashboard {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+
+.card {
+  background: #f9fafb;
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  padding: 12px;
+  text-align: center;
+}
+
+.card .numero {
+  font-size: 26px;
+  font-weight: bold;
+  color: var(--verde);
+}
+
+.card .label {
+  font-size: 12px;
+  color: #4b5563;
+  margin-top: 4px;
+}
+
+.ultimo {
+  background: #eef8f2;
+  border: 1px solid #a7d7b8;
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 13px;
+  margin-top: 12px;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  background: white;
+  min-width: 760px;
+}
+
+th, td {
+  border: 1px solid #ccc;
+  padding: 8px;
+  font-size: 14px;
+  text-align: left;
+}
+
+th {
+  background: var(--verde);
+  color: white;
+}
+
+.estado {
+  background: #fff8d6;
+  border: 1px solid #e0c24a;
+  border-radius: 8px;
+  padding: 10px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+@media (max-width: 800px) {
+  body {
+    padding: 10px;
+  }
+
+  .botones {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .card:last-child {
+    grid-column: span 2;
+  }
+}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+<header>
+  <h1>APS Pases</h1>
+  <p>Lector QR, registro local y tablero de control.</p>
+</header>
+
+<section class="panel">
+  <div class="botones">
+    <button onclick="iniciarLector()">Iniciar lector</button>
+    <button class="secundario" onclick="detenerLector()">Detener lector</button>
+    <button class="secundario" onclick="respaldar()">Respaldar JSON</button>
+    <button class="secundario" onclick="importar()">Importar JSON</button>
+    <button class="peligro" onclick="limpiar()">Limpiar base</button>
+  </div>
+
+  <input type="file" id="fileInput" style="display:none" accept="application/json">
+
+  <div id="reader"></div>
+
+  <div class="estado" id="estado">
+    Estado: listo para escanear QR compacto.
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Dashboard</h2>
+  <div class="dashboard">
+    <div class="card">
+      <div class="numero" id="totalPases">0</div>
+      <div class="label">Total</div>
+    </div>
+    <div class="card">
+      <div class="numero" id="totalEntradas">0</div>
+      <div class="label">Entradas</div>
+    </div>
+    <div class="card">
+      <div class="numero" id="totalIntermedios">0</div>
+      <div class="label">Intermedios</div>
+    </div>
+    <div class="card">
+      <div class="numero" id="totalSalidas">0</div>
+      <div class="label">Salidas</div>
+    </div>
+    <div class="card">
+      <div class="numero" id="totalHoy">0</div>
+      <div class="label">Hoy</div>
+    </div>
+  </div>
+
+  <div class="ultimo" id="ultimoPase">
+    Último pase: sin registros.
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Registros</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Folio</th>
+          <th>Nombre</th>
+          <th>Matrícula</th>
+          <th>Puesto</th>
+          <th>Fecha</th>
+          <th>Movimiento</th>
+        </tr>
+      </thead>
+      <tbody id="tabla"></tbody>
+    </table>
+  </div>
+</section>
+
+</div>
+
+<script>
+let lectorQR;
+let registros = JSON.parse(localStorage.getItem("pases")) || [];
+
+/*
+  APS Pases espera QR compacto:
+  {
+    "f": "folio",
+    "n": "nombre",
+    "m": "matricula",
+    "p": "puesto",
+    "d": "dd/mm/aaaa",
+    "t": "ENTRADA | INTERMEDIO | SALIDA"
+  }
+*/
+
+function iniciarLector() {
+  if (lectorQR) {
+    detenerLector();
+  }
+
+  lectorQR = new Html5Qrcode("reader");
+
+  lectorQR.start(
+    { facingMode: "environment" },
+    { fps: 10, qrbox: 250 },
+    (texto) => procesarQR(texto),
+    () => {}
+  ).then(() => {
+    estado("Lector iniciado. Apunta al QR del pase.");
+  }).catch(err => {
+    console.error(err);
+    estado("No se pudo iniciar el lector. Revisa permisos de cámara o HTTPS.");
+    alert("No se pudo iniciar el lector.");
+  });
+}
+
+function detenerLector() {
+  if (lectorQR) {
+    lectorQR.stop()
+      .then(() => {
+        lectorQR.clear();
+        lectorQR = null;
+        estado("Lector detenido.");
+      })
+      .catch(err => console.error(err));
+  }
+}
+
+function procesarQR(texto) {
+  try {
+    const data = JSON.parse(texto);
+
+    if (!validarQRCompacto(data)) {
+      alert("QR no válido para APS Pases");
+      estado("QR rechazado: estructura no compatible.");
+      return;
+    }
+
+    const registro = normalizarRegistro(data);
+
+    if (registros.some(r => r.f === registro.f)) {
+      alert("Este pase ya fue registrado");
+      estado("Pase duplicado: " + registro.f);
+      detenerLector();
+      return;
+    }
+
+    registros.push(registro);
+    guardar();
+    renderTodo();
+
+    estado("Pase registrado correctamente: " + registro.f);
+    detenerLector();
+
+  } catch (e) {
+    console.error(e);
+    alert("QR inválido");
+    estado("QR inválido: no contiene JSON válido.");
+  }
+}
+
+function validarQRCompacto(data) {
+  return data &&
+    typeof data === "object" &&
+    data.f &&
+    data.n &&
+    data.m &&
+    data.p &&
+    data.d &&
+    data.t;
+}
+
+function normalizarRegistro(data) {
+  return {
+    f: String(data.f).trim(),
+    n: String(data.n).trim().toUpperCase(),
+    m: String(data.m).trim(),
+    p: String(data.p).trim().toUpperCase(),
+    d: String(data.d).trim(),
+    t: String(data.t).trim().toUpperCase()
+  };
+}
+
+function guardar() {
+  localStorage.setItem("pases", JSON.stringify(registros));
+}
+
+function agregarFila(data) {
+  const fila = document.createElement("tr");
+
+  fila.innerHTML = `
+    <td>${escapeHTML(data.f)}</td>
+    <td>${escapeHTML(data.n)}</td>
+    <td>${escapeHTML(data.m)}</td>
+    <td>${escapeHTML(data.p)}</td>
+    <td>${escapeHTML(data.d)}</td>
+    <td>${escapeHTML(data.t)}</td>
+  `;
+
+  document.getElementById("tabla").appendChild(fila);
+}
+
+function renderTabla() {
+  const tbody = document.getElementById("tabla");
+  tbody.innerHTML = "";
+
+  registros.forEach(r => agregarFila(r));
+}
+
+function renderDashboard() {
+  const total = registros.length;
+  const entradas = registros.filter(r => r.t === "ENTRADA").length;
+  const intermedios = registros.filter(r => r.t === "INTERMEDIO").length;
+  const salidas = registros.filter(r => r.t === "SALIDA").length;
+
+  const hoy = fechaHoyDDMMYYYY();
+  const totalHoy = registros.filter(r => r.d === hoy).length;
+
+  document.getElementById("totalPases").innerText = total;
+  document.getElementById("totalEntradas").innerText = entradas;
+  document.getElementById("totalIntermedios").innerText = intermedios;
+  document.getElementById("totalSalidas").innerText = salidas;
+  document.getElementById("totalHoy").innerText = totalHoy;
+
+  const ultimo = registros[registros.length - 1];
+
+  if (ultimo) {
+    document.getElementById("ultimoPase").innerHTML =
+      `<strong>Último pase:</strong> ${escapeHTML(ultimo.f)} · ${escapeHTML(ultimo.n)} · ${escapeHTML(ultimo.d)} · ${escapeHTML(ultimo.t)}`;
+  } else {
+    document.getElementById("ultimoPase").innerText = "Último pase: sin registros.";
+  }
+}
+
+function renderTodo() {
+  renderTabla();
+  renderDashboard();
+}
+
+function respaldar() {
+  const blob = new Blob([JSON.stringify(registros, null, 2)], {type: "application/json"});
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "respaldo_pases.json";
+  a.click();
+
+  URL.revokeObjectURL(url);
+}
+
+function importar() {
+  document.getElementById("fileInput").click();
+}
+
+document.getElementById("fileInput").addEventListener("change", function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+
+  reader.onload = function(evt) {
+    try {
+      const datos = JSON.parse(evt.target.result);
+
+      if (!Array.isArray(datos)) {
+        alert("Archivo inválido: debe contener una lista de registros.");
+        return;
+      }
+
+      registros = datos
+        .filter(validarQRCompacto)
+        .map(normalizarRegistro);
+
+      guardar();
+      renderTodo();
+
+      alert("Datos importados correctamente");
+      estado("Base restaurada correctamente.");
+
+    } catch (e) {
+      console.error(e);
+      alert("Archivo inválido");
+      estado("No se pudo importar el archivo.");
+    }
+  };
+
+  reader.readAsText(file);
+  e.target.value = "";
+});
+
+function limpiar() {
+  if (confirm("¿Seguro que quieres borrar todos los registros?")) {
+    registros = [];
+    guardar();
+    renderTodo();
+    estado("Base local limpiada.");
+  }
+}
+
+function estado(texto) {
+  document.getElementById("estado").innerText = "Estado: " + texto;
+}
+
+function fechaHoyDDMMYYYY() {
+  const hoy = new Date();
+  const dia = String(hoy.getDate()).padStart(2, "0");
+  const mes = String(hoy.getMonth() + 1).padStart(2, "0");
+  const anio = hoy.getFullYear();
+  return `${dia}/${mes}/${anio}`;
+}
+
+function escapeHTML(text) {
+  return String(text ?? "")
+    .replaceAll("&","&amp;")
+    .replaceAll("<","&lt;")
+    .replaceAll(">","&gt;")
+    .replaceAll('"',"&quot;")
+    .replaceAll("'","&#039;");
+}
+
+renderTodo();
+</script>
+
+</body>
+</html>
